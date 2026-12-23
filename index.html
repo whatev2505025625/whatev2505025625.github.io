@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Yuneec E-GO Web Remote</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config={theme:{extend:{colors:{
+      slate:{900:'#000000',800:'#0c0c0c',700:'#2a2a2a',600:'#404040'},
+      blue:{400:'#e5e5e5',500:'#8a8a8a',600:'#161616',900:'#333333'},
+      indigo:{600:'#161616'},sky:{400:'#e5e5e5'}}}}}</script>
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#000000">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        html, body {
+            height: 100dvh;
+            max-height: 100dvh;
+            touch-action: none;
+            overscroll-behavior: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* Smooth collapse of dashboard */
+        #dashboardSection {
+            transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+                        opacity 0.25s ease,
+                        margin 0.3s ease,
+                        padding 0.3s ease;
+            max-height: 600px;
+        }
+        #dashboardSection.folded {
+            max-height: 0 !important;
+            opacity: 0;
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        #connectBtn { border: 1px solid #777; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 h-dvh flex flex-col p-2.5 sm:p-4 font-sans select-none overflow-hidden box-border">
+
+    <!-- Header & Connection Status -->
+    <header class="flex items-center justify-between bg-slate-800 p-3 rounded-2xl shadow-lg border border-slate-700 z-20 shrink-0">
+        <div class="flex items-center gap-2.5">
+            <div id="statusDot" class="w-3.5 h-3.5 rounded-full bg-red-500 animate-pulse shrink-0"></div>
+            <div>
+                <h1 class="text-base font-bold leading-none">E-GO Remote</h1>
+                <span id="statusText" class="text-[11px] text-slate-400">Disconnected</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <!-- Fold UI Button -->
+            <button id="toggleUiBtn" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-3 py-1.5 rounded-xl transition active:scale-95 shadow-md text-sm">
+                <i class="fa-solid fa-chevron-up"></i>
+            </button>
+            <button id="connectBtn" class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-3.5 py-1.5 rounded-xl text-xs sm:text-sm transition flex items-center gap-1.5 shadow-md active:scale-95">
+                <i class="fa-solid fa-bluetooth"></i> <span id="connectBtnText">Connect</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Telemetry & Modes Dashboard (Foldable) -->
+    <div id="dashboardSection" class="w-full max-w-md mx-auto flex flex-col gap-2 my-2 shrink-0">
+        <div class="grid grid-cols-2 gap-2">
+            <!-- Speed Gauge -->
+            <div class="bg-slate-800/80 p-2.5 rounded-2xl border border-slate-700 flex flex-col items-center justify-center text-center">
+                <i class="fa-solid fa-gauge-high text-sky-400 text-lg mb-0.5"></i>
+                <span class="text-[10px] text-slate-400 font-medium uppercase tracking-wider">Speed</span>
+                <div class="text-2xl font-extrabold my-0.5 text-white"><span id="telemetrySpeed">0.0</span> <span class="text-xs font-normal text-slate-400">km/h</span></div>
+            </div>
+
+            <!-- Battery Gauge -->
+            <div class="bg-slate-800/80 p-2.5 rounded-2xl border border-slate-700 flex flex-col items-center justify-center text-center">
+                <i id="batIcon" class="fa-solid fa-battery-three-quarters text-emerald-400 text-lg mb-0.5"></i>
+                <span class="text-[10px] text-slate-400 font-medium uppercase tracking-wider">Board Battery</span>
+                <div class="text-2xl font-extrabold my-0.5 text-white"><span id="telemetryBattery">--.-</span><span class="text-xs font-normal text-slate-400">%</span></div>
+            </div>
+
+            <!-- ESC Temp -->
+            <div class="bg-slate-800/80 p-2 rounded-xl border border-slate-700/60 flex items-center justify-between px-3">
+                <div class="flex items-center gap-1.5">
+                    <i class="fa-solid fa-microchip text-amber-400 text-xs"></i>
+                    <span class="text-xs text-slate-300">ESC Temp</span>
+                </div>
+                <span class="text-xs font-bold"><span id="telemetryEscTemp">--</span>°C</span>
+            </div>
+
+            <!-- Bat Temp -->
+            <div class="bg-slate-800/80 p-2 rounded-xl border border-slate-700/60 flex items-center justify-between px-3">
+                <div class="flex items-center gap-1.5">
+                    <i class="fa-solid fa-temperature-half text-rose-400 text-xs"></i>
+                    <span class="text-xs text-slate-300">Bat Temp</span>
+                </div>
+                <span class="text-xs font-bold"><span id="telemetryBatTemp">--</span>°C</span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+            <button id="juniorBtn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 p-2 rounded-xl flex items-center justify-center gap-2 text-xs font-medium transition active:scale-95">
+                <i class="fa-solid fa-child text-slate-400" id="juniorIcon"></i>
+                <span>Junior Mode</span>
+            </button>
+            <button id="sportBtn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 p-2 rounded-xl flex items-center justify-center gap-2 text-xs font-medium transition active:scale-95">
+                <i class="fa-solid fa-bolt text-slate-400" id="sportIcon"></i>
+                <span>Sport Mode</span>
+            </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+            <!-- View All Telemetry Info Button -->
+            <button id="viewAllBtn" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold py-2 rounded-xl shadow border border-slate-600 text-center text-xs active:scale-98 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-list"></i> Full Telemetry
+            </button>
+            <!-- Logging Control -->
+            <button id="logBtn" class="w-full bg-purple-600 hover:bg-purple-500 text-white font-semibold py-2 rounded-xl shadow border border-purple-500 text-center text-xs active:scale-98 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-file-csv"></i> Data Logging
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <main class="flex-1 flex flex-col justify-between gap-2 max-w-md mx-auto w-full min-h-0 my-0.5">
+        <div class="relative bg-slate-800/90 rounded-2xl p-3 sm:p-4 border border-slate-700 flex-1 flex flex-col justify-between select-none touch-none overflow-hidden min-h-0" id="throttleContainer">
+            <!-- Header Info -->
+            <div class="flex items-center justify-between z-10 pointer-events-none mb-1.5 shrink-0">
+                <div>
+                    <span class="text-[11px] uppercase tracking-widest text-slate-400 font-semibold flex items-center gap-1.5">
+                        <i class="fa-solid fa-hand-pointer text-sky-400"></i> Relative Touch
+                    </span>
+                    <!-- Dynamic Subtext -->
+                    <div id="throttleSubtext" class="text-[10px] text-emerald-400 mt-0.5">Touch Anywhere = Neutral Baseline (300)</div>
+                </div>
+                <div class="text-right">
+                    <span class="text-xl font-black text-white tracking-tight" id="throttleValue">300</span>
+                    <span class="text-xs text-slate-400 font-normal"> / 1000</span>
+                    <div class="text-xs font-bold text-amber-400" id="throttlePct">0% NEUTRAL</div>
+                </div>
+            </div>
+
+            <!-- Touch Control Area -->
+            <div class="relative flex-1 w-full my-1 bg-slate-900/80 rounded-xl border border-slate-700/80 overflow-hidden flex items-center justify-center min-h-0" id="throttleTrackArea">
+
+                <!-- Dynamic Origin Anchor Marker (Shows where touch started) -->
+                <div id="originMarker" class="absolute left-1/2 -translate-x-1/2 w-full border-b-2 border-dashed border-amber-400/60 hidden pointer-events-none z-10 flex items-center justify-between px-3">
+                    <span class="text-[9px] font-bold text-amber-400 bg-slate-900/90 px-1.5 py-0.5 rounded border border-amber-500/30">TOUCH ORIGIN (300)</span>
+                    <span class="text-[9px] text-slate-400">BASELINE</span>
+                </div>
+
+                <!-- Guidance Labels -->
+                <div class="absolute inset-y-3 left-3 flex flex-col justify-between text-[10px] font-bold text-slate-500 pointer-events-none z-10">
+                    <span class="text-emerald-400"><i class="fa-solid fa-arrow-up"></i> UP = ACCELERATE (1000)</span>
+                    <span class="text-amber-400"><i class="fa-solid fa-circle-dot"></i> TOUCH = NEUTRAL (300)</span>
+                    <span class="text-rose-500"><i class="fa-solid fa-arrow-down"></i> DOWN = BRAKE (0)</span>
+                </div>
+
+                <!-- Center Track Line -->
+                <div class="absolute inset-y-0 left-1/2 -translate-x-1/2 w-2.5 bg-slate-800 border-x border-slate-700/50"></div>
+
+                <!-- Dynamic Fill Bar -->
+                <div id="throttleFill" class="absolute inset-x-0 transition-all duration-75"></div>
+
+                <!-- Floating Handle -->
+                <div id="throttleHandle" class="absolute inset-x-2.5 h-14 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 rounded-xl shadow-xl border border-white/30 flex items-center justify-between px-4 cursor-grab active:cursor-grabbing z-20 transition-all duration-75" style="top: calc(50% - 28px);">
+                    <i class="fa-solid fa-angles-up text-white/60 text-xs"></i>
+                    <div class="flex flex-col items-center">
+                        <span id="handleText" class="font-extrabold text-white text-xs tracking-wider uppercase drop-shadow">NEUTRAL</span>
+                    </div>
+                    <i class="fa-solid fa-angles-down text-white/60 text-xs"></i>
+                </div>
+            </div>
+
+            <div class="text-[10px] text-slate-400 pointer-events-none flex items-center justify-between pt-1 shrink-0">
+                <span class="flex items-center gap-1"><i class="fa-solid fa-shield-halved text-emerald-400"></i> Baseline Pulse: 300</span>
+                <span class="text-slate-500">Eyes-Free Mode Active</span>
+            </div>
+        </div>
+
+        <!-- Emergency Brake Button -->
+        <button id="brakeBtn" class="w-full bg-red-600 hover:bg-red-500 text-white font-extrabold py-3 rounded-xl shadow border border-red-500 text-center uppercase tracking-wider text-base active:scale-98 transition flex items-center justify-center gap-2 shrink-0">
+            <i class="fa-solid fa-hand"></i> Full Stop (Brake 0)
+        </button>
+    </main>
+
+    <!-- Advanced Telemetry Modal -->
+    <div id="telemetryModal" class="hidden fixed inset-0 z-50 bg-slate-900/95 flex flex-col items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 p-5 rounded-2xl w-full max-w-xs shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold text-white"><i class="fa-solid fa-chart-simple text-blue-400 mr-2"></i>Board Diagnostics</h2>
+                <button id="closeModalBtn" class="text-slate-400 hover:text-white bg-slate-700 p-1.5 rounded-lg active:scale-95 transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="flex flex-col gap-2 text-sm">
+                <div class="flex justify-between border-b border-slate-700/60 pb-1.5"><span class="text-slate-400">Speed:</span> <span id="modSpeed" class="font-bold">0.00 km/h</span></div>
+                <div class="flex justify-between border-b border-slate-700/60 pb-1.5"><span class="text-slate-400">Trip Mileage:</span> <span id="modTrip" class="font-bold">0.00 km</span></div>
+                <div class="flex justify-between border-b border-slate-700/60 pb-1.5"><span class="text-slate-400">Battery:</span> <span id="modBat" class="font-bold">0.0 %</span></div>
+                <div class="flex justify-between border-b border-slate-700/60 pb-1.5"><span class="text-slate-400">Bus Voltage:</span> <span id="modVolts" class="font-bold">0.00 V</span></div>
+                <div class="flex justify-between border-b border-slate-700/60 pb-1.5"><span class="text-slate-400">ESC Temp:</span> <span id="modEsc" class="font-bold">0.00 °C</span></div>
+                <div class="flex justify-between border-b border-slate-700/60 pb-1.5"><span class="text-slate-400">Motor Temp (t2):</span> <span id="modMotor" class="font-bold">0.00 °C</span></div>
+                <div class="flex justify-between border-b border-slate-700/60 pb-1.5"><span class="text-slate-400">Battery Temp (t3):</span> <span id="modBatTemp" class="font-bold">0.00 °C</span></div>
+                <div class="flex justify-between pt-1"><span class="text-slate-400">Error Flag Code:</span> <span id="modErr" class="font-mono font-bold text-amber-400 tracking-wider">0x00</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Notification Container -->
+    <div id="toast" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 bg-slate-800 text-slate-200 border border-slate-600 px-4 py-2 rounded-xl text-xs shadow-xl z-50 text-center pointer-events-none"></div>
+
+    <script>
+        // GATT UUIDs (Lowercase for Web Bluetooth)
+        const SERVICE_UUID = "594e0001-4c69-4265-6e77-65696d616b65";
+        const TX_UUID      = "594e0002-4c69-4265-6e77-65696d616b65";
+        const RX_UUID      = "594e0003-4c69-4265-6e77-65696d616b65";
+
+        // Application State (Baseline Neutral = 300)
+        let state = {
+            connected: false,
+            device: null,
+            server: null,
+            txChar: null,
+            rxChar: null,
+            throttle: 300,
+
+            // Full Telemetry States
+            speedKmh: "0.00",
+            tripMileage: "0.00",
+            batteryPct: "0.0",
+            busVoltage: "0.00",
+            escTemp: "0.00",
+            motorTemp: "0.00",
+            batTemp: "0.00",
+            errorCode: "0x00",
+
+            juniorMode: false,
+            extendMode: false,
+            loopInterval: null,
+            isSending: false // Flag to prevent GATT write collision stutter
+        };
+
+        // Logging State
+        let isLogging = false;
+        let logData = [];
+        let logStartTime = 0;
+
+        // DOM References
+        const connectBtn = document.getElementById('connectBtn');
+        const connectBtnText = document.getElementById('connectBtnText');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+
+        const juniorBtn = document.getElementById('juniorBtn');
+        const sportBtn = document.getElementById('sportBtn');
+        const brakeBtn = document.getElementById('brakeBtn');
+        const logBtn = document.getElementById('logBtn');
+        const toggleUiBtn = document.getElementById('toggleUiBtn');
+        const dashboardSection = document.getElementById('dashboardSection');
+
+        // Modal DOM References
+        const viewAllBtn = document.getElementById('viewAllBtn');
+        const telemetryModal = document.getElementById('telemetryModal');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+
+        const throttleContainer = document.getElementById('throttleContainer');
+        const throttleTrackArea = document.getElementById('throttleTrackArea');
+        const throttleHandle = document.getElementById('throttleHandle');
+        const throttleFill = document.getElementById('throttleFill');
+        const throttleValueDisplay = document.getElementById('throttleValue');
+        const throttlePctDisplay = document.getElementById('throttlePct');
+        const throttleSubtext = document.getElementById('throttleSubtext');
+        const handleText = document.getElementById('handleText');
+        const originMarker = document.getElementById('originMarker');
+
+        const telemetrySpeed = document.getElementById('telemetrySpeed');
+        const telemetryBattery = document.getElementById('telemetryBattery');
+        const telemetryEscTemp = document.getElementById('telemetryEscTemp');
+        const telemetryBatTemp = document.getElementById('telemetryBatTemp');
+
+        // Modal triggers
+        viewAllBtn.addEventListener('click', () => telemetryModal.classList.remove('hidden'));
+        closeModalBtn.addEventListener('click', () => telemetryModal.classList.add('hidden'));
+
+        // Toast message utility
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        // Subtext UI Updater based on fold state
+        function updateSubtextUI() {
+            if (dashboardSection.classList.contains('folded')) {
+                throttleSubtext.className = "text-[11px] text-sky-400 font-bold mt-0.5 flex items-center gap-1";
+                throttleSubtext.innerHTML = `<i class="fa-solid fa-gauge-high text-xs"></i> Speed: ${state.speedKmh} km/h`;
+            } else {
+                throttleSubtext.className = "text-[10px] text-emerald-400 mt-0.5";
+                throttleSubtext.innerText = "Touch Anywhere = Neutral Baseline (300)";
+            }
+        }
+
+        // UI Fold Logic
+        toggleUiBtn.addEventListener('click', () => {
+            dashboardSection.classList.toggle('folded');
+            const icon = toggleUiBtn.querySelector('i');
+            if (dashboardSection.classList.contains('folded')) {
+                icon.classList.replace('fa-chevron-up', 'fa-chevron-down');
+                showToast("Ride Mode Active");
+            } else {
+                icon.classList.replace('fa-chevron-down', 'fa-chevron-up');
+            }
+            updateSubtextUI();
+        });
+
+        // Wake Lock Logic
+        let wakeLock = null;
+        async function requestWakeLock() {
+            if ('wakeLock' in navigator) {
+                try {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                } catch (err) {
+                    console.warn(`Wake Lock error: ${err.message}`);
+                }
+            }
+        }
+
+        function releaseWakeLock() {
+            if (wakeLock !== null) {
+                wakeLock.release();
+                wakeLock = null;
+            }
+        }
+
+        document.addEventListener('visibilitychange', async () => {
+            if (document.visibilityState === 'visible' && state.connected) {
+                await requestWakeLock();
+            }
+        });
+
+        function enterFullscreen() {
+            const elem = document.documentElement;
+            if (elem.requestFullscreen) {
+                elem.requestFullscreen().catch(err => {
+                    console.warn(`Fullscreen error: ${err.message}`);
+                });
+            }
+        }
+
+        function exitFullscreen() {
+            if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        }
+
+        // Bluetooth Connect / Disconnect
+        connectBtn.addEventListener('click', async () => {
+            if (state.connected) disconnectDevice();
+            else await connectDevice();
+        });
+
+        async function connectDevice() {
+            if (!navigator.bluetooth) {
+                showToast("Web Bluetooth is not supported.");
+                return;
+            }
+            try {
+                showToast("Scanning for E-GO board...");
+                state.device = await navigator.bluetooth.requestDevice({
+                    acceptAllDevices: true,
+                    optionalServices: [SERVICE_UUID, TX_UUID]
+                });
+                state.device.addEventListener('gattserverdisconnected', onDisconnected);
+                statusText.innerText = "Connecting...";
+
+                state.server = await state.device.gatt.connect();
+                const services = await state.server.getPrimaryServices();
+                let txChar = null; let rxChar = null;
+
+                for (const service of services) {
+                    const chars = await service.getCharacteristics();
+                    for (const c of chars) {
+                        if (c.uuid.toLowerCase() === TX_UUID) txChar = c;
+                        if (c.uuid.toLowerCase() === RX_UUID) rxChar = c;
+                    }
+                }
+                if (!txChar) throw new Error("E-GO Control char not found.");
+
+                state.txChar = txChar;
+                state.rxChar = rxChar;
+
+                if (state.rxChar) {
+                    await state.rxChar.startNotifications();
+                    state.rxChar.addEventListener('characteristicvaluechanged', handleTelemetry);
+                }
+
+                state.connected = true;
+                statusDot.className = "w-3.5 h-3.5 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981]";
+                statusText.innerText = "Connected";
+                connectBtnText.innerText = "Disconnect";
+                connectBtn.className = connectBtn.className.replace('bg-blue-600', 'bg-slate-700');
+
+                // Modified to 30ms Interval (approx 33Hz loop rate) to keep watchdog alive
+                state.loopInterval = setInterval(sendControlPacket, 30);
+                await requestWakeLock();
+                enterFullscreen();
+                showToast("Connected to E-GO Board!");
+
+                if (!dashboardSection.classList.contains('folded')) toggleUiBtn.click();
+
+            } catch (err) {
+                showToast("Connection failed: " + err.message);
+                onDisconnected();
+            }
+        }
+
+        function onDisconnected() {
+            state.connected = false;
+            state.isSending = false;
+            if (state.loopInterval) clearInterval(state.loopInterval);
+            releaseWakeLock();
+            exitFullscreen();
+
+            if (isLogging) logBtn.click();
+
+            statusDot.className = "w-3.5 h-3.5 rounded-full bg-red-500 animate-pulse";
+            statusText.innerText = "Disconnected";
+            connectBtnText.innerText = "Connect";
+            connectBtn.className = connectBtn.className.replace('bg-slate-700', 'bg-blue-600');
+
+            state.throttle = 300; // Reset to Neutral
+            state.speedKmh = "0.00";
+            updateThrottleUI();
+            updateSubtextUI();
+        }
+
+        function generatePacket(throttle, juniorMode, extendMode) {
+            const buffer = new Uint8Array(20);
+            buffer[0] = 0xBB; buffer[1] = 0xBB; buffer[2] = 20; buffer[3] = 0;
+
+            const sendVal = Math.max(0, Math.min(1000, throttle));
+            buffer[4] = (sendVal >> 8) & 0xFF;
+            buffer[5] = sendVal & 0xFF;
+
+            const ch5 = juniorMode ? 1024 : 0;
+            buffer[12] = (ch5 >> 8) & 0xFF; buffer[13] = ch5 & 0xFF;
+
+            const ch6 = extendMode ? 1024 : 0;
+            buffer[14] = (ch6 >> 8) & 0xFF; buffer[15] = ch6 & 0xFF;
+
+            let crc = 0;
+            for (let i = 0; i < 19; i++) crc = (crc + buffer[i]) & 0xFF;
+            buffer[19] = crc;
+            return buffer;
+        }
+
+        async function sendControlPacket() {
+            // Guard against sending overlapping BLE requests to eliminate stuttering
+            if (!state.connected || !state.txChar || state.isSending) return;
+
+            state.isSending = true;
+            try {
+                const packet = generatePacket(state.throttle, state.juniorMode, state.extendMode);
+                await state.txChar.writeValueWithoutResponse(packet);
+            } catch (e) {
+                // Ignore transient write errors
+            } finally {
+                state.isSending = false;
+            }
+        }
+
+        // Data Logging
+        logBtn.addEventListener('click', () => {
+            isLogging = !isLogging;
+            if (isLogging) {
+                logData = [];
+                logStartTime = Date.now();
+                logBtn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop & Save Log';
+                logBtn.classList.replace('bg-purple-600', 'bg-red-500');
+                logBtn.classList.replace('hover:bg-purple-500', 'hover:bg-red-400');
+                logBtn.classList.replace('border-purple-500', 'border-red-400');
+                showToast("Logging started");
+            } else {
+                logBtn.innerHTML = '<i class="fa-solid fa-file-csv"></i> Data Logging';
+                logBtn.classList.replace('bg-red-500', 'bg-purple-600');
+                logBtn.classList.replace('hover:bg-red-400', 'hover:bg-purple-500');
+                logBtn.classList.replace('border-red-400', 'border-purple-500');
+                saveLog();
+            }
+        });
+
+        function saveLog() {
+            if(logData.length === 0) {
+                showToast("No data to save");
+                return;
+            }
+            let csv = "Time(ms),Throttle(0-1000),Speed(km/h),Battery(%),BusVoltage(V),MotorTemp(C)\n";
+            logData.forEach(row => {
+                csv += `${row.time},${row.throttle},${row.speed},${row.battery},${row.voltage},${row.motorTemp}\n`;
+            });
+            const blob = new Blob([csv], {type: 'text/csv'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ego-log-${new Date().toISOString().replace(/:/g,'-')}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("Log saved successfully");
+        }
+
+        // RX Parser Engine (Handling Type 1: Status & Telemetry)
+        function handleTelemetry(event) {
+            const data = new Uint8Array(event.target.value.buffer);
+
+            // Check for valid header and Status Packet Identifier (Byte 3 == 0x80)
+            if (data.length >= 19 && data[3] === 0x80) {
+
+                // Bitwise extraction based on Yuneec E-GO Packet Specs
+                const speedRaw = (data[4] << 8) | data[5];
+                const tripRaw = (data[6] << 8) | data[7];
+                const batteryRaw = (data[8] << 8) | data[9];
+                const voltageRaw = (data[10] << 8) | data[11];
+                const escTempRaw = (data[12] << 8) | data[13];
+                const motorTempRaw = (data[14] << 8) | data[15];
+                const batTempRaw = (data[16] << 8) | data[17];
+                const errorFlag = data[18];
+
+                // Convert math constraints /100.0 and map states
+                state.speedKmh = (speedRaw / 100.0).toFixed(2);
+                state.tripMileage = (tripRaw / 100.0).toFixed(2);
+                state.batteryPct = (batteryRaw / 100.0).toFixed(1);
+                state.busVoltage = (voltageRaw / 100.0).toFixed(2);
+                state.escTemp = (escTempRaw / 100.0).toFixed(2);
+                state.motorTemp = (motorTempRaw / 100.0).toFixed(2);
+                state.batTemp = (batTempRaw / 100.0).toFixed(2);
+                state.errorCode = "0x" + errorFlag.toString(16).padStart(2, '0').toUpperCase();
+
+                // 1) Update Main Dashboard UI
+                telemetrySpeed.innerText = parseFloat(state.speedKmh).toFixed(1); // Keep main ui clean
+                telemetryBattery.innerText = Math.min(Math.max(Math.round(batteryRaw / 100.0), 0), 100);
+                telemetryEscTemp.innerText = Math.round(escTempRaw / 100.0);
+                telemetryBatTemp.innerText = Math.round(batTempRaw / 100.0);
+
+                // 2) Update Advanced Modal UI
+                document.getElementById('modSpeed').innerText = `${state.speedKmh} km/h`;
+                document.getElementById('modTrip').innerText = `${state.tripMileage} km`;
+                document.getElementById('modBat').innerText = `${state.batteryPct} %`;
+                document.getElementById('modVolts').innerText = `${state.busVoltage} V`;
+                document.getElementById('modEsc').innerText = `${state.escTemp} °C`;
+                document.getElementById('modMotor').innerText = `${state.motorTemp} °C`;
+                document.getElementById('modBatTemp').innerText = `${state.batTemp} °C`;
+                document.getElementById('modErr').innerText = state.errorCode;
+
+                updateSubtextUI();
+
+                if (isLogging) {
+                    logData.push({
+                        time: Date.now() - logStartTime,
+                        throttle: state.throttle,
+                        speed: state.speedKmh,
+                        battery: state.batteryPct,
+                        voltage: state.busVoltage,
+                        motorTemp: state.motorTemp
+                    });
+                }
+            }
+        }
+
+        // Mode Toggles
+        juniorBtn.addEventListener('click', () => {
+            state.juniorMode = !state.juniorMode;
+            juniorBtn.classList.toggle('border-blue-500', state.juniorMode);
+            juniorBtn.classList.toggle('bg-blue-900/40', state.juniorMode);
+            document.getElementById('juniorIcon').classList.toggle('text-blue-400', state.juniorMode);
+        });
+
+        sportBtn.addEventListener('click', () => {
+            state.extendMode = !state.extendMode;
+            sportBtn.classList.toggle('border-amber-500', state.extendMode);
+            sportBtn.classList.toggle('bg-amber-900/40', state.extendMode);
+            document.getElementById('sportIcon').classList.toggle('text-amber-400', state.extendMode);
+        });
+
+        // Emergency Stop Button (Sets Brake to 0)
+        brakeBtn.addEventListener('click', () => {
+            state.throttle = 0;
+            updateThrottleUI();
+            if (navigator.vibrate) navigator.vibrate([30, 50, 30]);
+            showToast("Emergency Full Stop (Brake 0)");
+        });
+
+        // --- RELATIVE EYES-FREE TOUCH CONTROL LOGIC ---
+        let isDragging = false;
+        let startY = 0;
+        let originTopPx = 0;
+
+        const UP_SWIPE_PX = 180;
+        const DOWN_SWIPE_PX = 90;
+
+        function updateRelativeTouch(clientY) {
+            const dy = startY - clientY;
+
+            if (dy >= 0) {
+                const ratio = Math.min(1, dy / UP_SWIPE_PX);
+                state.throttle = Math.round(300 + (ratio * 700));
+            } else {
+                const ratio = Math.min(1, Math.abs(dy) / DOWN_SWIPE_PX);
+                state.throttle = Math.round(300 - (ratio * 300));
+            }
+
+            state.throttle = Math.max(0, Math.min(1000, state.throttle));
+            updateThrottleUI(clientY);
+        }
+
+        function updateThrottleUI(currentClientY = null) {
+            throttleValueDisplay.innerText = state.throttle;
+
+            const trackRect = throttleTrackArea.getBoundingClientRect();
+            const handleH = throttleHandle.offsetHeight;
+
+            if (isDragging && currentClientY !== null) {
+                const relativeY = currentClientY - trackRect.top - (handleH / 2);
+                const clampedTop = Math.max(0, Math.min(trackRect.height - handleH, relativeY));
+                throttleHandle.style.top = `${clampedTop}px`;
+            } else {
+                throttleHandle.style.top = `calc(50% - ${handleH / 2}px)`;
+            }
+
+            if (state.throttle > 300) {
+                const pct = Math.round(((state.throttle - 300) / 700) * 100);
+                if (throttlePctDisplay) {
+                    throttlePctDisplay.innerText = `+${pct}% THROTTLE`;
+                    throttlePctDisplay.className = "text-xs font-bold text-emerald-400";
+                }
+                handleText.innerText = "ACCELERATING";
+
+                if (throttleFill && isDragging) {
+                    const currentTop = parseFloat(throttleHandle.style.top) || 0;
+                    const fillTop = Math.min(originTopPx, currentTop);
+                    const fillHeight = Math.abs(originTopPx - currentTop);
+                    throttleFill.style.top = `${fillTop}px`;
+                    throttleFill.style.height = `${fillHeight}px`;
+                    throttleFill.className = "absolute inset-x-0 bg-gradient-to-t from-emerald-600/30 via-amber-500/30 to-emerald-500/50 border-y border-emerald-400/50 transition-all duration-75";
+                }
+            } else if (state.throttle < 300) {
+                const pct = Math.round(((300 - state.throttle) / 300) * 100);
+                if (throttlePctDisplay) {
+                    throttlePctDisplay.innerText = `-${pct}% BRAKE`;
+                    throttlePctDisplay.className = "text-xs font-bold text-rose-400";
+                }
+                handleText.innerText = "BRAKING";
+
+                if (throttleFill && isDragging) {
+                    const currentTop = parseFloat(throttleHandle.style.top) || 0;
+                    const fillTop = Math.min(originTopPx, currentTop);
+                    const fillHeight = Math.abs(originTopPx - currentTop);
+                    throttleFill.style.top = `${fillTop}px`;
+                    throttleFill.style.height = `${fillHeight}px`;
+                    throttleFill.className = "absolute inset-x-0 bg-gradient-to-b from-amber-500/30 to-red-600/60 border-y border-rose-500/80 transition-all duration-75";
+                }
+            } else {
+                if (throttlePctDisplay) {
+                    throttlePctDisplay.innerText = "0% NEUTRAL";
+                    throttlePctDisplay.className = "text-xs font-bold text-amber-400";
+                }
+                handleText.innerText = "NEUTRAL";
+
+                if (throttleFill) {
+                    throttleFill.style.height = "0%";
+                }
+            }
+        }
+
+        // Pointer Events
+        throttleContainer.addEventListener('pointerdown', (e) => {
+            isDragging = true;
+            startY = e.clientY;
+
+            const trackRect = throttleTrackArea.getBoundingClientRect();
+            const handleH = throttleHandle.offsetHeight;
+
+            originTopPx = Math.max(0, Math.min(trackRect.height - handleH, startY - trackRect.top));
+            originMarker.style.top = `${originTopPx + (handleH / 2)}px`;
+            originMarker.classList.remove('hidden');
+
+            throttleHandle.style.transition = 'none';
+            if (throttleFill) throttleFill.style.transition = 'none';
+            throttleContainer.setPointerCapture(e.pointerId);
+
+            state.throttle = 300;
+            updateRelativeTouch(e.clientY);
+        });
+
+        throttleContainer.addEventListener('pointermove', (e) => {
+            if (isDragging) updateRelativeTouch(e.clientY);
+        });
+
+        const releaseThrottle = (e) => {
+            if (isDragging) {
+                isDragging = false;
+                state.throttle = 300;
+
+                originMarker.classList.add('hidden');
+                throttleHandle.style.transition = 'top 0.25s cubic-bezier(0.34, 1.56, 0.64, 1)';
+                if (throttleFill) throttleFill.style.transition = 'all 0.25s ease-out';
+
+                updateThrottleUI();
+                if (navigator.vibrate) navigator.vibrate(15);
+            }
+        };
+
+        throttleContainer.addEventListener('pointerup', releaseThrottle);
+        throttleContainer.addEventListener('pointercancel', releaseThrottle);
+
+        function disconnectDevice() { if (state.device) state.device.gatt.disconnect(); }
+        if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+        // Initial UI setup
+        updateThrottleUI();
+        updateSubtextUI();
+    </script>
+</body>
+</html>
